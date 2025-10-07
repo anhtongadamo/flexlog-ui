@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { mapApi } from "@/services/api";
+import { mapApi, tokenUtils } from "@/services/api";
 import websocketService from "@/services/websocket";
 
 export interface Coordinates {
@@ -48,15 +48,13 @@ export const useMapStore = defineStore("map", () => {
     error.value = null;
 
     try {
-      const response = await mapApi.login(username, password);
-      const data = await response.json();
+      const result = await mapApi.login(username, password);
 
-      if (data.success) {
-        localStorage.setItem("token", data.token);
+      if (result.success) {
         isAuthenticated.value = true;
         return true;
       } else {
-        error.value = data.message || "Invalid credentials";
+        error.value = result.error || "Invalid credentials";
         return false;
       }
     } catch (err) {
@@ -105,14 +103,14 @@ export const useMapStore = defineStore("map", () => {
   }
 
   function checkAuth(): void {
-    const token = localStorage.getItem("token");
+    const token = tokenUtils.getToken();
     if (token) {
       isAuthenticated.value = true;
     }
   }
 
   function logout(): void {
-    localStorage.removeItem("token");
+    tokenUtils.clearToken();
     isAuthenticated.value = false;
     mapData.value = null;
     selectedObject.value = null;

@@ -170,7 +170,7 @@ src/
 ```typescript
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { mapApi } from "@/services/api";
+import { mapApi, tokenUtils } from "@/services/api";
 
 interface Coordinates {
   x: number;
@@ -216,15 +216,13 @@ export const useMapStore = defineStore("map", () => {
     error.value = null;
 
     try {
-      const response = await mapApi.login(username, password);
-      const data = await response.json();
+      const result = await mapApi.login(username, password);
 
-      if (data.success) {
-        localStorage.setItem("token", data.token);
+      if (result.success) {
         isAuthenticated.value = true;
         return true;
       } else {
-        error.value = data.message || "Invalid credentials";
+        error.value = result.error || "Invalid credentials";
         return false;
       }
     } catch (err) {
@@ -260,14 +258,14 @@ export const useMapStore = defineStore("map", () => {
   }
 
   function checkAuth(): void {
-    const token = localStorage.getItem("token");
+    const token = tokenUtils.getToken();
     if (token) {
       isAuthenticated.value = true;
     }
   }
 
   function logout(): void {
-    localStorage.removeItem("token");
+    tokenUtils.clearToken();
     isAuthenticated.value = false;
     mapData.value = null;
     selectedObject.value = null;
@@ -296,18 +294,61 @@ export const useMapStore = defineStore("map", () => {
 ```typescript
 const BASE_URL = "http://localhost:5000/api";
 
+// Token storage utilities
+let authToken: string | null = null;
+
+export const tokenUtils = {
+  setToken: (token: string) => {
+    authToken = token;
+    localStorage.setItem("authToken", token);
+  },
+
+  getToken: (): string | null => {
+    if (!authToken) {
+      authToken = localStorage.getItem("authToken");
+    }
+    return authToken;
+  },
+
+  clearToken: () => {
+    authToken = null;
+    localStorage.removeItem("authToken");
+  },
+};
+
 export const mapApi = {
-  login: (username: string, password: string) =>
-    fetch(`${BASE_URL}/auth/login`, {
+  login: async (username: string, password: string) => {
+    const response = await fetch(`${BASE_URL}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
-    }),
+    });
 
-  getMapData: () =>
-    fetch(`${BASE_URL}/map/data`, {
-      headers: { "Content-Type": "application/json" },
-    }),
+    if (response.ok) {
+      const data = await response.json();
+      if (data.token) {
+        tokenUtils.setToken(data.token);
+      }
+      return { success: true, data };
+    }
+
+    return { success: false, error: await response.text() };
+  },
+
+  getMapData: () => {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+
+    const token = tokenUtils.getToken();
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    return fetch(`${BASE_URL}/Map/data`, {
+      headers,
+    });
+  },
 };
 ```
 
